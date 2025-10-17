@@ -1,0 +1,71 @@
+"use strict";
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+var __metadata = (this && this.__metadata) || function (k, v) {
+    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
+var __param = (this && this.__param) || function (paramIndex, decorator) {
+    return function (target, key) { decorator(target, key, paramIndex); }
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.OrdersService = void 0;
+const common_1 = require("@nestjs/common");
+const mongoose_1 = require("@nestjs/mongoose");
+const mongoose_2 = require("mongoose");
+const orders_schema_1 = require("./orders.schema");
+const cart_service_1 = require("../cart/cart.service");
+const products_service_1 = require("../products/products.service");
+let OrdersService = class OrdersService {
+    constructor(orderModel, cartService, productsService) {
+        this.orderModel = orderModel;
+        this.cartService = cartService;
+        this.productsService = productsService;
+    }
+    async placeOrder(userId) {
+        const cart = await this.cartService.getCart(userId);
+        if (cart.items.length === 0)
+            throw new common_1.BadRequestException('Cart is empty');
+        let totalPrice = 0;
+        const orderItems = [];
+        for (const item of cart.items) {
+            const product = await this.productsService.findOne(String(item.productId));
+            if (product.stockQuantity < item.quantity)
+                throw new common_1.BadRequestException(`Insufficient stock for product ${product.name}`);
+            totalPrice += product.price * item.quantity;
+            orderItems.push({
+                productId: item.productId,
+                name: product.name,
+                price: product.price,
+                quantity: item.quantity,
+            });
+        }
+        for (const item of cart.items) {
+            const product = await this.productsService.findOne(String(item.productId));
+            await this.productsService.update(String(item.productId), {
+                stockQuantity: Math.max(0, product.stockQuantity - item.quantity),
+            });
+        }
+        const order = await new this.orderModel({ userId, items: orderItems, totalPrice }).save();
+        await this.cartService.clear(userId);
+        return order;
+    }
+    async findMyOrders(userId) {
+        return this.orderModel.find({ userId }).sort({ createdAt: -1 }).exec();
+    }
+    async findAll() {
+        return this.orderModel.find().sort({ createdAt: -1 }).exec();
+    }
+};
+exports.OrdersService = OrdersService;
+exports.OrdersService = OrdersService = __decorate([
+    (0, common_1.Injectable)(),
+    __param(0, (0, mongoose_1.InjectModel)(orders_schema_1.Order.name)),
+    __metadata("design:paramtypes", [mongoose_2.Model,
+        cart_service_1.CartService,
+        products_service_1.ProductsService])
+], OrdersService);
+//# sourceMappingURL=orders.service.js.map
